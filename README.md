@@ -28,9 +28,21 @@ Not included: image upload (GoToSocial builds the link card itself) and per-feed
 
 ## Install
 
-1. Copy the content of this repository into a directory named `xExtension-ShareToGoToSocial` inside the `extensions/` directory of your FreshRSS installation (the directory name must keep that form; the web server user must be able to read the files).
-2. In FreshRSS open *Settings → Extensions* and enable **Share to GoToSocial**.
-3. Open its settings (the *Manage* link), fill in the fields below and press **Save and test connection**.
+1. Download the zip of the latest version (`xExtension-ShareToGoToSocial-<version>.zip`) from the [Releases page](https://github.com/mbrami76/xExtension-ShareToGoToSocial/releases/latest) and unzip it. It contains one folder, `xExtension-ShareToGoToSocial`, with only the files FreshRSS needs.
+2. Put that folder inside the `extensions/` directory of your FreshRSS installation, keeping its name. With Docker this is the directory you mounted into the container (for example `./extensions:/var/www/FreshRSS/extensions`). The web server user must be able to read the files (directories `755`, files `644`).
+3. In FreshRSS open *Settings → Extensions* and enable **Share to GoToSocial**.
+4. Open its settings (the *Manage* link), fill in the fields below and press **Save and test connection**.
+
+If your GoToSocial instance is on a private network address, FreshRSS refuses to contact it by default: the FreshRSS administrator must allow it with `INTERNAL_HOST_ALLOWLIST` (entries of the form `host:port` or a CIDR range, see the FreshRSS documentation) and restart FreshRSS.
+
+## Updating
+
+1. Read the changes of the new version in [CHANGELOG.md](CHANGELOG.md) or in the notes of the release on the [Releases page](https://github.com/mbrami76/xExtension-ShareToGoToSocial/releases).
+2. Download the new zip and unzip it.
+3. Delete the old `xExtension-ShareToGoToSocial` folder from the `extensions/` directory and put the new folder there, with the same name and the same file permissions as above (with Docker, in the directory mounted into the container).
+4. Reload FreshRSS and check the version shown in *Settings → Extensions*.
+
+Your settings and token are stored by FreshRSS in each user's own configuration, not in the extension folder, so you do not need to enter them again.
 
 ## Create the access token (GoToSocial)
 

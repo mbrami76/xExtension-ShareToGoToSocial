@@ -1,0 +1,49 @@
+# Publishes a GitHub release when a version tag (for example v1.0.0) is pushed.
+# The release notes are the matching section of CHANGELOG.md, and the attached zip
+# contains only the files FreshRSS needs to run the extension.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  # Name of the folder inside the zip. FreshRSS convention is an "x" prefix; change here if needed.
+  EXT_DIR: xExtension-ShareToGoToSocial
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches metadata.json and CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          meta=$(jq -r .version metadata.json)
+          [ "$version" = "$meta" ] || { echo "Tag $version != metadata.json $meta"; exit 1; }
+          # Notes = the CHANGELOG section "## <version>", up to the next "## " heading.
+          awk -v v="$version" '
+            $0 ~ "^## " { if (found) exit; if ($2 == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > release-notes.md
+          [ -s release-notes.md ] || { echo "No CHANGELOG.md entry '## $version'"; exit 1; }
+          cat release-notes.md
+
+      - name: Build the install zip (runtime files only)
+        run: |
+          mkdir "$EXT_DIR"
+          cp -r extension.php metadata.json configure.phtml Controllers i18n lib static LICENSE README.md "$EXT_DIR"/
+          zip -r "$EXT_DIR-${GITHUB_REF_NAME#v}.zip" "$EXT_DIR"
+          unzip -l "$EXT_DIR-${GITHUB_REF_NAME#v}.zip"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$EXT_DIR-${GITHUB_REF_NAME#v}.zip" \
+            --title "$GITHUB_REF_NAME" --notes-file release-notes.md

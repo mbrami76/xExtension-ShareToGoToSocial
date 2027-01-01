@@ -4,54 +4,40 @@ declare(strict_types=1);
 require_once __DIR__ . '/DebugLog.php';
 
 /**
- * Minimal GoToSocial client (Mastodon-compatible API), plain cURL, no dependencies.
+ * Minimal GoToSocial client (Mastodon-compatible API) on top of FreshRSS's own HTTP client,
+ * FreshRSS_http_Util::httpGet().
  *
- * Why so strict: the instance URL is typed by a user and the server that runs FreshRSS
- * will connect to it with a secret token. So the URL is validated before any request
- * (https only, no credentials in the URL, no internal addresses unless the user opts in),
- * the validated IP address is pinned for the connection (no second DNS lookup an attacker
- * could answer differently), redirects are never followed and error messages never
- * contain the token.
+ * Why FreshRSS's client and not cURL directly: it already implements what a server that connects
+ * to user-supplied addresses needs, and the FreshRSS administrator controls it in one place:
+ * the internal host allowlist (private and reserved addresses are refused unless the admin allows
+ * them), DNS pinning against rebinding, the system proxy and timeouts, Retry-After handling and
+ * redirects checked hop by hop (the Authorization header is dropped when a redirect leaves the
+ * origin). This class only checks the shape of the URL the user typed and maps the answers to
+ * short, token-free messages.
  */
 final class GtsClient {
 	/** Normalised base URL, e.g. https://social.example.org (no trailing slash). */
 	private string $base;
-	private string $host;
-	private int $port;
-	/** Addresses the host name resolved to when the URL was validated. */
-	/** @var list<string> */
-	private array $ips;
-	private bool $tls;
-
-	/** Replaces real DNS in tests. @var callable|null */
-	private $resolver;
 
 	/**
-	 * @param array{allow_internal?:bool,allow_http?:bool,resolver?:callable} $opts
-	 *        allow_http and resolver exist for the test harness only, the UI never sets them.
+	 * @param array{allow_http?:bool} $opts allow_http exists for the test harness only, the UI never sets it.
 	 * @throws InvalidArgumentException
 	 */
 	public function __construct(string $baseUrl, private string $token = '', array $opts = []) {
-		$this->resolver = $opts['resolver'] ?? null;
-		$v = self::validateBaseUrl($baseUrl, (bool)($opts['allow_internal'] ?? false), (bool)($opts['allow_http'] ?? false), $this->resolver);
-		$this->base = $v['base'];
-		$this->host = $v['host'];
-		$this->port = $v['port'];
-		$this->ips = $v['ips'];
-		$this->tls = $v['tls'];
+		$this->base = self::validateBaseUrl($baseUrl, (bool)($opts['allow_http'] ?? false))['base'];
 	}
 
 	/**
-	 * Checks an instance URL and resolves its host. Static so the settings page can
-	 * reject a bad URL before anything is saved.
+	 * Checks the shape of an instance URL. Static so the settings page can reject a bad URL before
+	 * anything is saved. Which addresses may be contacted is not decided here but by FreshRSS
+	 * (internal host allowlist) when the request is made.
 	 *
-	 * @param bool $allowInternal user ticked "Internal instance": accept private/reserved addresses
 	 * @param bool $allowHttp tests only: accept plain http
-	 * @return array{base:string,host:string,port:int,ips:list<string>,tls:bool}
+	 * @return array{base:string,host:string,port:int,tls:bool}
 	 * @throws InvalidArgumentException
 	 */
-	public static function validateBaseUrl(string $url, bool $allowInternal, bool $allowHttp = false, ?callable $resolver = null): array {
-		// 1. Syntax: scheme and host are mandatory, https is mandatory (the token travels in a header).
+	public static function validateBaseUrl(string $url, bool $allowHttp = false): array {
+		// Scheme and host are mandatory, https is mandatory (the token travels in a header).
 		$url = trim($url);
 		$p = parse_url($url);
 		if ($p === false || !isset($p['scheme'], $p['host'])) {
@@ -77,47 +63,12 @@ final class GtsClient {
 			throw new InvalidArgumentException('Instance port is not valid.');
 		}
 		$path = rtrim($p['path'] ?? '', '/');
-		// 2. Address: an IP literal is used as is, a name is resolved once, here.
-		if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-			$ips = [$host];
-		} else {
-			// Names that only make sense inside a LAN are refused early with a clearer message.
-			
-			if (!$allowInternal && ($host === 'localhost' || !str_contains($host, '.') || preg_match('/\.(local|lan|internal|home|localdomain|home\.arpa)$/', $host) === 1)) {
-				throw new InvalidArgumentException('Internal host names are not allowed (enable the internal-instance option if it is your own server).');
-			}
-			$ips = $resolver !== null ? $resolver($host) : self::resolve($host);
-		}
-		if ($ips === []) {
-			throw new InvalidArgumentException('Instance host name does not resolve.');
-		}
-		// 3. Every resolved address must be public: blocks a public-looking name that points to
-		//    127.0.0.1, 192.168.x.x, 169.254.x.x and so on (server-side request forgery).
-		if (!$allowInternal) {
-			foreach ($ips as $ip) {
-				if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-					throw new InvalidArgumentException('Instance resolves to a private or reserved address (enable the internal-instance option if it is your own server).');
-				}
-			}
-		}
 		$hostPart = str_contains($host, ':') ? '[' . $host . ']' : $host;
 		$defPort = $tls ? 443 : 80;
 		return [
 			'base' => $scheme . '://' . $hostPart . ($port !== $defPort ? ':' . $port : '') . $path,
-			'host' => $host, 'port' => $port, 'ips' => array_values($ips), 'tls' => $tls,
+			'host' => $host, 'port' => $port, 'tls' => $tls,
 		];
-	}
-
-	/** IPv4 (A) and IPv6 (AAAA) addresses of a host name, de-duplicated. @return list<string> */
-	private static function resolve(string $host): array {
-		$ips = gethostbynamel($host) ?: [];
-		$aaaa = @dns_get_record($host, DNS_AAAA) ?: [];
-		foreach ($aaaa as $r) {
-			if (isset($r['ipv6'])) {
-				$ips[] = $r['ipv6'];
-			}
-		}
-		return array_values(array_unique($ips));
 	}
 
 	public function base(): string {
@@ -125,7 +76,9 @@ final class GtsClient {
 	}
 
 	/**
-	 * One HTTP call to the instance. Returns the status and the decoded JSON body (or null).
+	 * One HTTP call to the instance through FreshRSS's HTTP client. Returns the status and the
+	 * decoded JSON body (or null). FreshRSS returns no body for a non-2xx answer, so the
+	 * instance's own error text is not available; the status code is mapped to a hint instead.
 	 *
 	 * @param array<string,string>|null $form form fields for a POST body
 	 * @param bool $auth send the Bearer token (false for public endpoints such as /api/v2/instance)
@@ -134,12 +87,10 @@ final class GtsClient {
 	 * @throws RuntimeException with a safe message
 	 */
 	public function request(string $method, string $path, ?array $form = null, bool $auth = true, array $headers = []): array {
-		$ch = curl_init($this->base . $path);
-		if ($ch === false) {
-			throw new RuntimeException('Could not initialise HTTP client.');
+		if ($method !== 'GET' && $method !== 'POST') {
+			throw new RuntimeException('Unsupported HTTP method.');
 		}
-		$ip = $this->ips[0]; // first validated address, see CURLOPT_RESOLVE below
-		$h = ['Accept: application/json', 'User-Agent: FreshRSS-ShareToGoToSocial/1.0'];
+		$h = ['Accept: application/json'];
 		if ($auth) {
 			if ($this->token === '') {
 				throw new RuntimeException('No access token configured.');
@@ -149,37 +100,30 @@ final class GtsClient {
 		foreach ($headers as $k => $val) {
 			$h[] = $k . ': ' . $val;
 		}
-		// Hard limits so a slow or hostile server cannot hold a PHP worker or flood memory.
-		curl_setopt_array($ch, [
-			CURLOPT_CUSTOMREQUEST => $method,
-			CURLOPT_HTTPHEADER => $h,
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_FOLLOWLOCATION => false, // a redirect could carry the token to another host
-			CURLOPT_CONNECTTIMEOUT => 5,
-			CURLOPT_TIMEOUT => 15,
-			CURLOPT_MAXFILESIZE => 2_000_000,
-			CURLOPT_PROTOCOLS => $this->tls ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS),
-			// Pin the address validated earlier: cURL will not do its own DNS lookup for this host,
-			// so a DNS answer that changes between validation and request cannot redirect the call.
-			CURLOPT_RESOLVE => [$this->host . ':' . $this->port . ':' . $ip],
-			CURLOPT_SSL_VERIFYPEER => true,
-			CURLOPT_SSL_VERIFYHOST => 2,
-		]);
-		if ($form !== null) {
-			curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($form));
+		// Internal options of the FreshRSS client: headers, timeout, POST body. Redirects, address
+		// checks and the proxy are handled by FreshRSS itself.
+		$opt = [CURLOPT_HTTPHEADER => $h, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 5];
+		if ($method === 'POST') {
+			$opt[CURLOPT_POST] = true;
+			$opt[CURLOPT_POSTFIELDS] = http_build_query($form ?? []);
 		}
 		$t0 = microtime(true);
-		$body = curl_exec($ch);
-		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-		$err = curl_errno($ch);
-		curl_close($ch);
-		// Debug log: status, cURL error number and duration only, never URL, host or body.
-		GtsDebugLog::event('http', ['status' => $status, 'errno' => $err, 'ms' => (int)round((microtime(true) - $t0) * 1000)]);
-		// Only the cURL error number is reported: the message text could echo URL parts.
-		if ($body === false || $err !== 0) {
-			throw new RuntimeException('Could not reach the instance (network or TLS error ' . $err . ').');
+		$r = FreshRSS_http_Util::httpGet($this->base . $path, null, 'json', [], $opt);
+		$status = (int)$r['status'];
+		// Debug log: status and duration only, never URL, host or body.
+		GtsDebugLog::event('http', ['status' => $status, 'ms' => (int)round((microtime(true) - $t0) * 1000)]);
+		// FreshRSS uses negative pseudo-statuses (-500 refused by a security check or unresolvable,
+		// -429 waiting for a Retry-After period); 0 is a network or TLS failure.
+		if ($status === -429) {
+			throw new RuntimeException('The instance asked to slow down (Retry-After), try again later.');
 		}
-		$json = json_decode((string)$body, true);
+		if ($status === -500) {
+			throw new RuntimeException('FreshRSS refused the request: the instance address is not resolvable or not allowed. For an instance on a private address the FreshRSS administrator must add it to the internal host allowlist.');
+		}
+		if ($status <= 0) {
+			throw new RuntimeException('Could not reach the instance (network or TLS error).');
+		}
+		$json = json_decode($r['body'], true);
 		return ['status' => $status, 'json' => is_array($json) ? $json : null];
 	}
 

@@ -30,13 +30,6 @@ $debugLog = $debugOn && $logFile !== null ? GtsDebugLog::read($logFile) : '';
 		</div>
 	</div>
 	<div class="form-group">
-		<label class="group-name" for="gts_allow_internal"><?= $e($t('internal')) ?></label>
-		<div class="group-controls">
-			<label class="checkbox"><input type="checkbox" id="gts_allow_internal" name="gts_allow_internal" value="1" <?= $this->getUserConfigurationBool('gts_allow_internal') ? 'checked' : '' ?> />
-				<?= $e($t('internal_label')) ?></label>
-		</div>
-	</div>
-	<div class="form-group">
 		<label class="group-name" for="gts_token"><?= $e($t('token')) ?></label>
 		<div class="group-controls">
 			<input type="password" id="gts_token" name="gts_token" autocomplete="off" placeholder="<?= $e($hasToken ? $t('token_stored') : $t('token_new')) ?>" value="" />

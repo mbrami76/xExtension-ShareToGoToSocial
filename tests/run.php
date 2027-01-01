@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // Usage: php tests/run.php   (starts the mock server itself)
+require __DIR__ . '/FreshRssStub.php';
 require __DIR__ . '/../lib/DebugLog.php';
 require __DIR__ . '/../lib/GtsClient.php';
 require __DIR__ . '/../lib/StatusComposer.php';
@@ -47,21 +48,19 @@ $s = []; $ok = 0; for ($i = 0; $i < 12; $i++) { [$a, $s] = GtsRateLimiter::hit($
 t('rate limit 10/min', $ok === 10);
 [$a] = GtsRateLimiter::hit($s, 1061); t('rate limit window expires', $a);
 
-// --- URL validation
-$pub = fn (string $h): array => ['93.184.216.34'];
-foreach (['http://social.example.org' => 'http rejected', 'https://u:p@social.example.org' => 'credentials rejected', 'https://social.example.org/?a=1' => 'query rejected', 'ftp://x.org' => 'ftp rejected', 'https://localhost' => 'localhost rejected', 'https://127.0.0.1' => 'loopback ip rejected', 'https://192.168.1.5' => 'private ip rejected', 'https://[::1]' => 'ipv6 loopback rejected', 'https://nas.lan' => '.lan rejected'] as $u => $n) {
-	t($n, throws(fn () => GtsClient::validateBaseUrl($u, false, false, $pub)) !== null);
+// --- URL validation (shape only: which addresses are reachable is FreshRSS's decision)
+foreach (['http://social.example.org' => 'http rejected', 'https://u:p@social.example.org' => 'credentials rejected', 'https://social.example.org/?a=1' => 'query rejected', 'ftp://x.org' => 'ftp rejected', 'https://bad host' => 'odd host rejected', 'https://a.org:99999' => 'bad port rejected'] as $u => $n) {
+	t($n, throws(fn () => GtsClient::validateBaseUrl($u)) !== null);
 }
-t('dns to private rejected', throws(fn () => GtsClient::validateBaseUrl('https://evil.example.org', false, false, fn () => ['10.0.0.5'])) !== null);
-t('public https accepted', GtsClient::validateBaseUrl('https://Social.Example.org/', false, false, $pub)['base'] === 'https://social.example.org');
-t('internal allowed with flag', GtsClient::validateBaseUrl('https://10.0.0.5:8443', true, false)['base'] === 'https://10.0.0.5:8443');
+t('public https accepted', GtsClient::validateBaseUrl('https://Social.Example.org/')['base'] === 'https://social.example.org');
+t('port and path kept', GtsClient::validateBaseUrl('https://10.0.0.5:8443/gts/')['base'] === 'https://10.0.0.5:8443/gts');
 
-// --- against mock
+// --- HTTP calls against a mock instance, through the FreshRSS client stub
 $port = random_int(20000, 40000);
 $proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/mock.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
 usleep(600000);
 $base = "http://127.0.0.1:$port";
-$opts = ['allow_internal' => true, 'allow_http' => true];
+$opts = ['allow_http' => true];
 $log = sys_get_temp_dir() . '/gts-mock-last.json';
 try {
 	$c = new GtsClient($base, 'GOODTOKEN', $opts);
@@ -80,12 +79,13 @@ try {
 	t('401 reported, no token leak', !$r['ok'] && str_contains($r['message'], '401') && !str_contains($r['message'], 'BADTOKEN'));
 	$ro = new GtsClient($base, 'READONLY', $opts); $r = $ro->post('x', 'unlisted', '', 'k');
 	t('403 scope hint', !$r['ok'] && str_contains($r['message'], 'write:statuses'));
-	$r = $c->request('GET', '/redirect', null, true);
-	t('redirect not followed', $r['status'] === 302);
-	$last = json_decode((string)file_get_contents($log), true);
-	t('no call to redirect target (path stayed)', $last['path'] === '/redirect');
+	FreshRSS_http_Util::$refuse = ["127.0.0.1:$port"];
+	$r = throws(fn () => $c->request('GET', '/x'));
+	t('refused address -> allowlist hint, no token', $r !== null && str_contains($r, 'allowlist') && !str_contains($r, 'GOODTOKEN'));
+	FreshRSS_http_Util::$refuse = [];
+	t('headers passed as internal options', in_array('Authorization: Bearer GOODTOKEN', FreshRSS_http_Util::$lastOptions[CURLOPT_HTTPHEADER] ?? [], true));
 	$dead = new GtsClient('http://127.0.0.1:1', 'TOK', $opts); $r = $dead->verify();
-	t('network error sanitised', !$r['ok'] && !str_contains($r['message'], 'TOK'));
+	t('network error sanitised', !$r['ok'] && str_contains($r['message'], 'Could not reach') && !str_contains($r['message'], 'TOK'));
 	t('no token -> error', throws(fn () => (new GtsClient($base, '', $opts))->request('GET', '/x')) !== null);
 	// --- debug log: must contain only codes and numbers, never token, address, text or names
 	$dbg = sys_get_temp_dir() . '/gts-debug-test.log';

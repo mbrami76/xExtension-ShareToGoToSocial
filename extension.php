@@ -93,14 +93,13 @@ final class ShareToGoToSocialExtension extends Minz_Extension {
 			GtsDebugLog::enable($debug ? $logFile : null);
 		}
 		$url = trim(Minz_Request::paramString('gts_url'));
-		$internal = Minz_Request::paramBoolean('gts_allow_internal');
-		$this->setUserConfigurationValue('gts_allow_internal', $internal);
 		if ($url === '') {
 			$this->setUserConfigurationValue('gts_url', null);
 		} else {
 			try {
-				// Rejects http, odd hosts and (unless "internal" is ticked) private addresses, see GtsClient.
-				$v = GtsClient::validateBaseUrl($url, $internal);
+				// Rejects http and odd URL shapes, see GtsClient. Which addresses may be contacted is decided
+				// by FreshRSS (internal host allowlist) when a request is made.
+				$v = GtsClient::validateBaseUrl($url);
 				$this->setUserConfigurationValue('gts_url', $v['base']);
 			} catch (InvalidArgumentException $e) {
 				GtsDebugLog::event('config.url_rejected'); // the reason text is not logged, it may contain the address
@@ -125,7 +124,7 @@ final class ShareToGoToSocialExtension extends Minz_Extension {
 		$this->setUserConfigurationValue('gts_excerpt_len', max(0, min(1000, Minz_Request::paramInt('gts_excerpt_len'))));
 		$this->setUserConfigurationValue('gts_limit', null); // URL or token may have changed: re-read the instance limit
 
-		GtsDebugLog::event('config.saved', ['has_token' => $this->conf('gts_token') !== '', 'internal' => $internal]);
+		GtsDebugLog::event('config.saved', ['has_token' => $this->conf('gts_token') !== '']);
 		if (Minz_Request::paramBoolean('gts_test')) {
 			GtsDebugLog::event('config.test');
 			$this->setUserConfigurationValue('last_test', $this->testConnection() + ['at' => time()]);
@@ -146,7 +145,7 @@ final class ShareToGoToSocialExtension extends Minz_Extension {
 			return null;
 		}
 		try {
-			return new GtsClient($url, $tok, ['allow_internal' => (bool)$this->getUserConfigurationBool('gts_allow_internal')]);
+			return new GtsClient($url, $tok);
 		} catch (InvalidArgumentException) {
 			return null;
 		}

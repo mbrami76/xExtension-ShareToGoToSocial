@@ -7,8 +7,8 @@ declare(strict_types=1);
  * Privacy by construction, not by discipline: event() accepts only a fixed list of event codes and
  * only integer or boolean values. A string can not be logged at all, so no instance address, user
  * name, token, article title, post text or server error message can ever reach the file.
- * What is recorded: UTC time, an event code and small numbers (HTTP status, cURL error number,
- * duration in ms, counters). The file lives in the FreshRSS user's own data directory, is capped in
+ * What is recorded: UTC time, an event code and small numbers (HTTP status, duration in ms,
+ * counters). The file lives in the FreshRSS user's own data directory, is capped in
  * size, is shown in the settings page so the user can copy it into a report, and is deleted when
  * the option is switched off or the log is cleared.
  */
@@ -29,7 +29,7 @@ final class GtsDebugLog {
 	}
 
 	/**
-	 * Writes one line: "2027-01-01T12:00:00Z http status=200 errno=0 ms=42".
+	 * Writes one line: "2027-01-01T12:00:00Z http status=200 ms=42".
 	 * @param array<string,int|bool> $data small facts; keys [a-z_]{1,20}; any non-int/non-bool value is dropped
 	 */
 	public static function event(string $code, array $data = []): void {

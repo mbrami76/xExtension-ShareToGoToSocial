@@ -14,7 +14,7 @@ A [FreshRSS](https://github.com/FreshRSS/FreshRSS) extension that adds a **↗ G
 - Live character counter using the limit of your instance (read from `/api/v2/instance`, cached for one hour); Post is disabled when over the limit. Too-long texts are shortened (excerpt first, then title); the link is always kept.
 - Keyboard friendly (Esc cancels, Ctrl+Enter posts, focus trap), 44 px touch targets, bottom-sheet layout on phones, colours taken from the FreshRSS theme in use (light, dark or custom).
 - Template with placeholders `{title} {link}/{url} {excerpt} {feed} {author} {date} {tags} {hashtags}`.
-- Safety: login and CSRF token required, the edited text is validated again on the server, 10 shares per minute per user, redirects are never followed, the token is sent only to the validated instance host (private and reserved addresses are refused unless you tick "Internal instance"), token never shown again or logged.
+- Safety: login and CSRF token required, the edited text is validated again on the server, 10 shares per minute per user, requests use FreshRSS's own HTTP client (private and reserved addresses are refused unless the administrator adds them to FreshRSS's internal host allowlist; redirects are checked hop by hop and the token is not sent to another origin), token never shown again or logged.
 - Optional debug log for bug reports that can not contain personal data, addresses, tokens or post text.
 - Translatable (English included).
 
@@ -24,7 +24,7 @@ Not included: image upload (GoToSocial builds the link card itself) and per-feed
 
 - FreshRSS 1.30 or newer (developed and tested on 1.30.4). It is a *user* extension: each user enables it and saves their own token.
 - A GoToSocial instance reachable over **https** from the FreshRSS server.
-- PHP cURL (already required by FreshRSS).
+- Nothing else: requests go through FreshRSS's own HTTP client (`FreshRSS_http_Util::httpGet`), so the system proxy, timeouts and the internal host allowlist of your FreshRSS installation apply.
 
 ## Install
 
@@ -46,7 +46,6 @@ The extension posts as you, so it needs a **user** access token. An application-
 | Setting | Meaning |
 | --- | --- |
 | Instance URL | Base address of your instance, https only, no path (for example `https://social.example.org`). |
-| Internal instance | Tick only if your instance runs on a private address of your own network. |
 | Access token | User token, see above. |
 | Visibility | Default visibility (`unlisted` by default). The dialog remembers the last one used. |
 | Language | Optional ISO language code of the post. |
@@ -56,7 +55,7 @@ The extension posts as you, so it needs a **user** access token. An application-
 
 ## Problems and debug log
 
-Something not working? Switch on the optional **debug log** in the extension settings, repeat the action, copy the log into an issue. It records only event names and numbers (HTTP status, cURL error number, durations), never your instance address, user name, token or any post or article text. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+Something not working? Switch on the optional **debug log** in the extension settings, repeat the action, copy the log into an issue. It records only event names and numbers (HTTP status, durations), never your instance address, user name, token or any post or article text. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development and tests
 

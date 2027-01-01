@@ -21,15 +21,15 @@ The extension has an optional debug log, off by default:
 4. Open the settings page again: the log is shown in a read-only box. Copy it into your issue.
 5. Untick the option and Save when you are done: this deletes the file.
 
-The log is designed to be safe to paste publicly. The code can only write a fixed list of event names and whole numbers or yes/no values (time in UTC, HTTP status, cURL error number, duration in milliseconds, counters). It never contains your instance address, user name, access token, article titles or links, post text, or messages returned by the server. The file is kept in your own FreshRSS user data directory and is limited to 256 KB. Still, read it before posting. Example:
+The log is designed to be safe to paste publicly. The code can only write a fixed list of event names and whole numbers or yes/no values (time in UTC, HTTP status, duration in milliseconds, counters). It never contains your instance address, user name, access token, article titles or links, post text, or messages returned by the server. The file is kept in your own FreshRSS user data directory and is limited to 256 KB. Still, read it before posting. Example:
 
 ```
-2027-01-01T12:00:00Z http status=200 errno=0 ms=142
+2027-01-01T12:00:00Z http status=200 ms=142
 2027-01-01T12:00:00Z post.result status=200
 2027-01-01T12:00:01Z share.ok
 ```
 
-Common readings: `errno=6` or `errno=7` the instance could not be reached (DNS or connection), `errno=60` a TLS certificate problem, `status=401` the token was rejected, `status=403` the token lacks a scope (`write:statuses` for posting, `read:accounts` for the test), `status=429` the instance rate limited you, `share.rate_limited` the extension's own limit of 10 shares per minute.
+Common readings: `status=0` the instance could not be reached (DNS, connection or TLS certificate problem), `status=-500` FreshRSS refused the address (not resolvable, or private and not in the FreshRSS internal host allowlist), `status=-429` FreshRSS is waiting out a Retry-After period, `status=401` the token was rejected, `status=403` the token lacks a scope (`write:statuses` for posting, `read:accounts` for the test), `status=429` the instance rate limited you, `share.rate_limited` the extension's own limit of 10 shares per minute.
 
 Please do **not** paste tokens, instance addresses or private feed content into an issue, even if you think they are harmless.
 

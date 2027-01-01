@@ -1,0 +1,24 @@
+// Needs jsdom: `npm i jsdom` in a scratch dir, then `NODE_PATH=<that>/node_modules node tests/dialog.test.js`
+const {JSDOM}=require('jsdom');const fs=require('fs');
+const src=fs.readFileSync(__dirname+'/../static/share.js','utf8');
+const dom=new JSDOM('<div id="stream"><div class="flux" id="flux_42"><ul class="horizontal-list bottom"></ul></div></div>',{runScripts:'outside-only',url:'http://x/i/'});
+const w=dom.window;w.context={csrf:'CS'};
+const calls=[];
+w.fetch=(u,o)=>{calls.push([u,o.body.toString()]);
+ const j=u.includes('preview')?{ok:true,text:'Hello https://a.b',limit:20,visibility:'unlisted',visibilities:['unlisted','private'],language:'en',toggles:{title:true,excerpt:true}}:{ok:true,message:'Posted.'};
+ return Promise.resolve({status:200,json:()=>Promise.resolve(j)});};
+w.eval(src);
+const tick=()=>new Promise(r=>setTimeout(r,20));
+(async()=>{await tick();
+ const b=w.document.querySelector('.gts-share-btn');console.log('button',!!b);
+ b.click();await tick();
+ const ta=w.document.getElementById('gts-text');const post=[...w.document.querySelectorAll('.gts-dialog button')].find(x=>x.textContent==='Post');
+ console.log('preview called only',calls.length===1&&calls[0][0].includes('a=preview'),'text',ta.value,'counter',w.document.querySelector('.gts-counter').textContent,'post enabled',!post.disabled,'toggles',w.document.querySelectorAll('.gts-tg').length);
+ ta.value='x'.repeat(25);ta.dispatchEvent(new w.Event('input'));console.log('over limit disables',post.disabled,w.document.querySelector('.gts-counter').classList.contains('gts-over'));
+ ta.value='short';ta.dispatchEvent(new w.Event('input'));
+ w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await tick();
+ console.log('esc closes, nothing posted',!w.document.querySelector('.gts-dialog')&&calls.length===1);
+ b.click();await tick();const ta2=w.document.getElementById('gts-text');const post2=[...w.document.querySelectorAll('.gts-dialog button')].find(x=>x.textContent==='Post');
+ ta2.value='final text';ta2.dispatchEvent(new w.Event('input'));post2.click();await tick();
+ console.log('share posted',calls.length===3&&calls[2][0].includes('a=share')&&calls[2][1].includes('text=final+text'),'dialog closed',!w.document.querySelector('.gts-dialog'));
+})();

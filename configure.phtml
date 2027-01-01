@@ -1,0 +1,102 @@
+<?php
+declare(strict_types=1);
+/** @var ShareToGoToSocialExtension $this */
+// Settings page of the extension, shown in Settings > Extensions > Manage. Data flows back through
+// handleConfigureAction() in extension.php. $e escapes every value (XSS), $t fetches a translated text.
+$e = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$t = static fn (string $k, string ...$args): string => _t('ext.share_to_gotosocial.' . $k, ...$args);
+$vis = $this->conf('gts_visibility', 'unlisted');
+$test = $this->confArray('last_test');
+// The token is never sent back to the browser: we only need to know whether one is stored.
+$hasToken = $this->conf('gts_token') !== '';
+// Debug log content for display; only read while the option is on (see lib/DebugLog.php).
+$debugOn = (bool)$this->getUserConfigurationBool('gts_debug');
+$logFile = $this->debugLogPath();
+$debugLog = $debugOn && $logFile !== null ? GtsDebugLog::read($logFile) : '';
+?>
+<form action="<?= _url('extension', 'configure', 'e', urlencode($this->getName())) ?>" method="post">
+	<input type="hidden" name="_csrf" value="<?= $e(FreshRSS_Auth::csrfToken()) ?>" />
+	<legend><?= $e($t('legend')) ?></legend>
+	<?php if (is_array($test)) { ?>
+		<p class="alert <?= !empty($test['ok']) ? 'alert-success' : 'alert-error' ?>">
+			<?= $e($t('last_check', (string)($test['message'] ?? ''))) ?>
+		</p>
+	<?php } ?>
+	<div class="form-group">
+		<label class="group-name" for="gts_url"><?= $e($t('instance_url')) ?></label>
+		<div class="group-controls">
+			<input type="url" id="gts_url" name="gts_url" placeholder="https://social.example.org" value="<?= $e($this->conf('gts_url')) ?>" />
+			<p class="help"><?= $e($t('instance_url_help')) ?></p>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_allow_internal"><?= $e($t('internal')) ?></label>
+		<div class="group-controls">
+			<label class="checkbox"><input type="checkbox" id="gts_allow_internal" name="gts_allow_internal" value="1" <?= $this->getUserConfigurationBool('gts_allow_internal') ? 'checked' : '' ?> />
+				<?= $e($t('internal_label')) ?></label>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_token"><?= $e($t('token')) ?></label>
+		<div class="group-controls">
+			<input type="password" id="gts_token" name="gts_token" autocomplete="off" placeholder="<?= $e($hasToken ? $t('token_stored') : $t('token_new')) ?>" value="" />
+			<p class="help"><?= $e($t('token_help')) ?></p>
+			<?php if ($hasToken) { ?><label class="checkbox"><input type="checkbox" name="gts_clear_token" value="1" /> <?= $e($t('token_clear')) ?></label><?php } ?>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_visibility"><?= $e($t('visibility')) ?></label>
+		<div class="group-controls">
+			<select id="gts_visibility" name="gts_visibility">
+				<?php foreach (ShareToGoToSocialExtension::VISIBILITIES as $v) { ?>
+					<option value="<?= $e($v) ?>" <?= $v === $vis ? 'selected' : '' ?>><?= $e($v) ?></option>
+				<?php } ?>
+			</select>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_language"><?= $e($t('language')) ?></label>
+		<div class="group-controls">
+			<input type="text" id="gts_language" name="gts_language" maxlength="12" placeholder="en" value="<?= $e($this->conf('gts_language')) ?>" />
+			<p class="help"><?= $e($t('language_help')) ?></p>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_template"><?= $e($t('template')) ?></label>
+		<div class="group-controls">
+			<textarea id="gts_template" name="gts_template" rows="5" placeholder="<?= $e(GtsStatusComposer::DEFAULT_TEMPLATE) ?>"><?= $e($this->conf('gts_template')) ?></textarea>
+			<p class="help"><?= $e($t('template_help')) ?></p>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_excerpt_len"><?= $e($t('excerpt_len')) ?></label>
+		<div class="group-controls">
+			<input type="number" id="gts_excerpt_len" name="gts_excerpt_len" min="0" max="1000" value="<?= $this->confInt('gts_excerpt_len', 200) ?>" />
+			<p class="help"><?= $e($t('excerpt_help')) ?></p>
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_hashtags"><?= $e($t('hashtags')) ?></label>
+		<div class="group-controls">
+			<input type="text" id="gts_hashtags" name="gts_hashtags" placeholder="news rss" value="<?= $e($this->conf('gts_hashtags')) ?>" />
+		</div>
+	</div>
+	<div class="form-group">
+		<label class="group-name" for="gts_debug"><?= $e($t('debug')) ?></label>
+		<div class="group-controls">
+			<label class="checkbox"><input type="checkbox" id="gts_debug" name="gts_debug" value="1" <?= $debugOn ? 'checked' : '' ?> /> <?= $e($t('debug_label')) ?></label>
+			<p class="help"><?= $e($t('debug_help')) ?></p>
+			<?php if ($debugOn) { ?>
+				<label for="gts_debug_view"><?= $e($t('debug_log')) ?></label>
+				<textarea id="gts_debug_view" rows="8" readonly><?= $e($debugLog === '' ? $t('debug_empty') : $debugLog) ?></textarea>
+				<label class="checkbox"><input type="checkbox" name="gts_debug_clear" value="1" /> <?= $e($t('debug_clear')) ?></label>
+			<?php } ?>
+		</div>
+	</div>
+	<div class="form-group form-actions">
+		<div class="group-controls">
+			<button type="submit" class="btn btn-important"><?= $e($t('save')) ?></button>
+			<button type="submit" class="btn" name="gts_test" value="1"><?= $e($t('save_test')) ?></button>
+		</div>
+	</div>
+</form>

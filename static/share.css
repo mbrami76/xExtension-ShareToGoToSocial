@@ -1,0 +1,29 @@
+/* Share to GoToSocial. Colours come from CSS variables set by share.js from the active FreshRSS theme. */
+/* Button of an article that was already shared in this page view: bold with a check mark. */
+.gts-share-btn.gts-done { font-weight: bold; }
+.gts-share-btn.gts-done::after { content: " \2713"; }
+/* Full-screen dim layer that centres the dialog (bottom sheet on phones, see the media query at the end). */
+.gts-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 8px; }
+.gts-dialog { background: var(--gts-bg, #fff); color: var(--gts-fg, #222); border: 1px solid var(--gts-border, #888); border-radius: 8px; padding: 16px; width: min(640px, 100%); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.gts-dialog h2 { margin: 0 0 8px; font-size: 1.2em; }
+.gts-dialog label { display: block; margin: 10px 0 4px; font-weight: bold; }
+/* Fields: 16 px avoids the automatic zoom on iOS, 44 px height is a comfortable touch target;
+   !important beats theme rules that set fixed widths on inputs. */
+.gts-dialog textarea, .gts-dialog input[type=text], .gts-dialog select { background: var(--gts-input-bg, #fff); color: var(--gts-fg, #222); border: 1px solid var(--gts-border, #888); border-radius: 4px; width: 100% !important; max-width: 100% !important; box-sizing: border-box; min-height: 44px; font-size: 16px; padding: 8px; }
+.gts-dialog textarea { min-height: 120px; resize: vertical; }
+.gts-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.gts-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.gts-counter.gts-over { color: #e44; font-weight: bold; text-decoration: underline; }
+.gts-dialog a, .gts-dialog label, .gts-dialog h2, .gts-dialog p { color: var(--gts-fg, #222); }
+.gts-toggles { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+.gts-dialog .gts-tg { font-weight: normal; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; }
+.gts-tg input { width: 22px; height: 22px; }
+.gts-dialog .btn { min-height: 44px; min-width: 44px; padding: 8px 16px; }
+/* Only the body scrolls; the action bar below stays visible even with the on-screen keyboard. */
+.gts-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding-right: 2px; }
+.gts-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--gts-border, #888); flex: 0 0 auto; }
+.gts-actions .gts-counter { margin-right: auto; }
+.gts-status { min-height: 1.4em; margin: 8px 0 0; }
+/* Very short screens (landscape phone, keyboard open): smaller text area and title. */
+@media (max-height: 480px) { .gts-dialog textarea { min-height: 72px; } .gts-dialog h2 { font-size: 1em; margin-bottom: 0; } }
+@media (max-width: 600px) { .gts-row2 { grid-template-columns: 1fr; } .gts-overlay { align-items: flex-end; padding: 0; } .gts-dialog { border-radius: 8px 8px 0 0; } }

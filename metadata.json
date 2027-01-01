@@ -2,7 +2,7 @@
 	"name": "Share to GoToSocial",
 	"author": "Michele Brami",
 	"description": "Adds a 'Share to GoToSocial' button to every article. Posts a status (title, link, optional excerpt and hashtags) to your GoToSocial instance with a user access token, after a preview you can edit.",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"entrypoint": "ShareToGoToSocial",
 	"type": "user"
 }
